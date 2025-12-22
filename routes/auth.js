@@ -17,7 +17,7 @@ router.get('/api/auth/callback', authCallbackMiddleware, function (req, res) {
 });
 
 router.get('/api/auth/token', authRefreshMiddleware, function (req, res) {
-    res.json(req.publicOAuthToken);
+    res.json(req.internalOAuthToken);
 });
 
 router.get('/api/auth/profile', authRefreshMiddleware, async function (req, res, next) {

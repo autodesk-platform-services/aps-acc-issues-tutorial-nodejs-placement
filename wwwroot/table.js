@@ -1,3 +1,8 @@
+
+import { loadModel } from './viewer.js';
+import { inputBasicData, upsertIssue, startPositionCapture } from './issues.js';
+
+
 const TABLE_TABS = {
     ISSUES: {
         REQUEST_URL: '/api/issues/issues',
@@ -91,7 +96,7 @@ class Table {
             console.error(err);
             return;
         }
-    } 
+    }
 
 
     drawTable = () => {
@@ -118,20 +123,23 @@ class Table {
             } else if (typeof this.#dataSet[0][key] === 'object' && this.#dataSet[0][key] != null) {
                 //value is JSON object 
 
-                columns.push({
-                    field: key,
-                    title: key,
-                    align: "left", 
-                    formatter: (value) => {
-
-                        const jsonString = JSON.stringify(value, null, 2);
-
-                        return `<pre style="max-height: 120px; 
-                                max-width: 500px; overflow: auto; 
-                                white-space: pre-wrap;  margin: 0;word-break: break-word;">
-                                ${jsonString}</pre>`;
-                    }
-                })
+       columns.push({
+    field: key,
+    title: key,
+    align: "left",
+    width: 500,
+    formatter: (value) => {
+        const jsonString = JSON.stringify(value, null, 2);
+        
+        return `<pre style="max-height: 80px; 
+                min-width: 500px;  
+                overflow: auto; 
+                white-space: pre-wrap;  
+                margin: 0;
+                word-break: break-word;">
+                ${jsonString}</pre>`;
+    }
+})
             } else {
                 //common value
                 columns.push({
@@ -156,8 +164,25 @@ class Table {
                     title: "Import",
                     icon: "glyphicon-import",
                     callback: this.importFromCSV
+                },
+                {
+                    name: "grid-create-new-pushpin-issue",
+                    title: "create new pushpin issue",
+                    icon: "glyphicon-plus-sign",
+                    callback: this.createNewPushpinIssue
+                },
+                {
+                    name: "grid-upsert-issue-to-document",
+                    title: "upsert issue to document",
+                    icon: "glyphicon-pushpin",
+                    callback: this.upsertIssueToDocument
                 }
+
             ],
+
+            height: 400, // Set a fixed height for the table body
+            // Add these options:
+            classes: 'table-no-wrap', // Custom class for styling
             editable: true,
             clickToSelect: true,
             cache: false,
@@ -174,10 +199,42 @@ class Table {
             smartDisplay: true,
             columns: columns,
             sortName: 'displayId',
-            sortOrder: 'desc', 
-            sortable: true
-        }); 
+            sortOrder: 'desc',
+            sortable: true,
+             cardView: false,
+    fitColumns: false,  // Add this to prevent auto-fitting
+            onClickRow: async (row, $element, field) => {
+                console.log('Row clicked:', row);
 
+                if (!window.isUpsert) {
+                    window.row = row;
+                    $('#accTable' + ' tbody tr').removeClass('row-selected');
+                    // add class to clicked row
+                    $element.addClass('row-selected');
+                    await this.loadDocumentAndPushpinIssue(row);
+                } else {
+                    window.isUpsert = false
+                    document.body.style.cursor = 'default';
+
+                    if (row.placements && row.placements.length > 0) {
+                        alert('The selected issue has already had pushpin placements!Please select another issue to upsert!');
+                        return;
+                    } else {
+                        window.pendingIssue.status = row.status || 'open'
+                        window.pendingIssue.title = row.title || '<No Title>'
+                        this.customAlert('please select the position in the viewer to upsert the issue with pushpin placement');
+        document.body.style.cursor = 'default';
+
+                         const { placements } = await startPositionCapture();
+
+                        await upsertIssue(row.id, placements)
+                    }
+                    refreshTable(this.#accountId, this.#projectId);
+
+                }
+
+            }
+        });
     }
 
 
@@ -304,6 +361,97 @@ class Table {
         input.click();
     }
 
+    loadDocumentAndPushpinIssue = async (row) => {
+
+        const issueId = row.id;
+        const placements = row.placements
+        if (placements && placements.length > 0) {
+            const lineageUrn = placements[0].lineageUrn
+            const guid = placements[0].viewable.guid
+
+            //get all pushpin placements with this lineageUrn
+            //and filter out those with this viewable.guid
+
+            const data = {
+                projectId: '86525928-3b17-4b25-80a6-5c18bb83e650',
+                lineageUrn: lineageUrn,
+                guid: guid
+            }
+
+            //get pin info and document info to load the document with pin. 
+            // const payload = {
+            //     issueIds: [
+            //         issueId
+            //     ],
+            //     'filter[placements.lineageUrn]': [
+            //         lineageUrn
+            //     ]
+            // }
+
+
+            //const viewableId = placements[0].viewable.viewableId
+
+
+            // const data = {
+            //     projectId: '86525928-3b17-4b25-80a6-5c18bb83e650',
+            //     payload: payload
+            // }
+
+            const url = `/api/issues/get-placements`
+            try {
+                const resp = await axios.post(url, data, {
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                window.currentRow = row;
+                window.issueInThisDocument = resp.data.issueInThisDocument;
+                window.derivativesUrn = resp.data.derivativesUrn;
+                window.documentVersionUrn = resp.data.documentVersionUrn;
+                //load the model with pin in viewer
+                // the pin will be loaded in viewer 'onGeometryLoaded' event
+                loadModel(window.viewer, window.derivativesUrn, guid);
+
+            } catch (err) {
+                console.error(err);
+            }
+        }
+    }
+
+    createNewPushpinIssue = async () => {
+        window.isUpsert = false
+        const row = window.row
+        const newIssue = await inputBasicData(this.#projectId)
+    }
+
+    upsertIssueToDocument = async () => {
+        window.isUpsert = true
+        this.customAlert('Please click an issue row in the table which has not placement.');
+       document.body.style.setProperty('cursor', 'grabbing', 'important');
+
+
+
+    }
+
+    customAlert(message, buttonText = "Proceed") {
+        const dialog = document.createElement('dialog');
+        dialog.innerHTML = `
+    <div style="padding: 20px;font-size:16px;border:none">
+      <p>${message}</p>
+      <button id="closeBtn">${buttonText}</button>
+    </div>
+  `;
+        document.body.appendChild(dialog);
+
+        dialog.showModal();
+
+        dialog.querySelector('#closeBtn').addEventListener('click', () => {
+            dialog.close();
+            document.body.removeChild(dialog);
+        });
+    }
+
     formatDate(date, format = 'YYYY-MM-DD') {
         const pad = (num) => String(num).padStart(2, '0');
 
@@ -314,10 +462,12 @@ class Table {
         };
 
         return format.replace(/YYYY|MM|DD/g, (match) => replacements[match]);
-    }  
+    }
 }
 
 export async function refreshTable(accountId = null, projectId = null) {
+    window.accountId = accountId;
+    window.projectId = projectId;
     $("#loadingoverlay").fadeIn()
 
     const activeTab = $("ul#issueTableTabs li.active")[0].id;
@@ -349,5 +499,6 @@ export async function initTableTabs() {
         $("#loadingoverlay").fadeOut()
     });
 }
+
 
 var g_accDataTable = new Table('#accTable');

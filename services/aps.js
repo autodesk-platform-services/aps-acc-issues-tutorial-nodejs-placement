@@ -3,6 +3,7 @@ const { AuthenticationClient, Scopes, ResponseType } = require('@aps_sdk/authent
 const { DataManagementClient } = require('@aps_sdk/data-management');
 const { IssuesClient } = require('@aps_sdk/construction-issues');
 const { AdminClient } = require('@aps_sdk/construction-account-admin');
+const {post,get } = require('./fetch_common');  
 
 const { APS_CLIENT_ID, APS_CLIENT_SECRET, APS_CALLBACK_URL, INTERNAL_TOKEN_SCOPES } = require('../config.js');
 
@@ -77,7 +78,24 @@ service.getIssues = async (projectId, token) => {
     let offset = 0;
     let totalResults = 0;
     do {
-        const resp = await issuesClient.getIssues(projectId, { accessToken: token, offset: offset });
+        const resp = await  issuesClient.getIssues(projectId, { accessToken: token, offset: offset});
+        console.log(`Fetched ${resp.results.length} issues from offset ${offset}`);
+        allIssues = allIssues.concat(resp.results);
+        offset += resp.pagination.limit;
+        totalResults = resp.pagination.totalResults;
+    } while (offset < totalResults)
+    return allIssues;
+};
+
+// ACC Issues APIs 
+
+//export issues list of the project
+service.getIssuesByDocument = async (projectId, token,filterLinkedDocumentUrn) => {
+    let allIssues = [];
+    let offset = 0;
+    let totalResults = 0;
+    do {
+        const resp = await  issuesClient.getIssues(projectId, { accessToken: token, offset: offset,filterLinkedDocumentUrn:filterLinkedDocumentUrn });
         console.log(`Fetched ${resp.results.length} issues from offset ${offset}`);
         allIssues = allIssues.concat(resp.results);
         offset += resp.pagination.limit;
@@ -159,6 +177,23 @@ service.getIssueSubtypes = async (projectId, token) => {
     return allSubtypes;
 };
 
+//get issue sub types setting
+service.getIssueTypes = async (projectId, token) => {
+    let allTypes = [];
+    let offset = 0;
+    let totalResults = 0;
+    do {
+
+        const resp = await issuesClient.getIssuesTypes(projectId, { accessToken: token, include: 'subtypes', offset: offset });
+        console.log(`Fetched ${resp.results.length} types from offset ${offset}`);
+        let eachPage = resp.results
+        allTypes = allTypes.concat(eachPage);
+        offset += resp.pagination.limit;
+        totalResults = resp.pagination.totalResults;
+    } while (offset < totalResults)
+    return allTypes;
+};
+
 //get issue root causes setting
 service.getIssueRootcauses = async (projectId, token) => {
     let allRootcauses = [];
@@ -197,6 +232,51 @@ service.getIssueUserProfile = async (projectId, token) => {
     const resp = await issuesClient.getUserProfile(projectId, { accessToken: token });
     return resp
 };
+
+//get pin data of placement issue
+service.getPlacementIssuePins = async (projectId,token,payload) => {
+  
+    const config = require('../config');  
+
+    const endpoint = `https://developer.api.autodesk.com/construction/issues/v1/projects/${projectId}/pins:batch-get`;
+    const headers = {
+        'Authorization': 'Bearer ' + token,
+        'Content-Type':'application/json'   
+    } 
+    const response = await post(endpoint, headers, JSON.stringify(payload)); 
+    return response   
+};
+
+service.getDocumentUrn = async (projectId,versionId,accessToken) => {
+//const resp = await dataManagementClient.getVersion(projectId,encodeURIComponent(versionId),{accessToken})
+    const endpoint = `https://developer.api.autodesk.com/data/v1/projects/${projectId}/versions/${encodeURIComponent(versionId)}`;
+    const headers = {
+        'Authorization': 'Bearer ' + accessToken 
+    } 
+    const response = await get(endpoint, headers); 
+    return response.data
+
+};
+
+//create issue with pin >> placement issue
+service.createPlacementIssueWithPin = async (projectId, issueId, payload, token) => {
+
+};
+
+//create issue with pin >> placement issue
+service.upsertPinToIssue = async (projectId, issueId, payload, token) => {
+
+    const endpoint = `https://developer.api.autodesk.com/construction/issues/v1/projects/${projectId}/issues/${issueId}/placements:upsert`;
+    const headers = {
+        'Authorization': 'Bearer ' + token,
+        'Content-Type':'application/json'   
+    } 
+    const response = await post(endpoint, headers, JSON.stringify(payload)); 
+    return response   
+
+};
+
+
 
 
 

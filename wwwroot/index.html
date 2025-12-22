@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="https://unpkg.com/inspire-tree-dom@4.0.6/dist/inspire-tree-light.min.css">
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://unpkg.com/bootstrap-table@1.22.2/dist/bootstrap-table.min.css">
+        <link rel="stylesheet" href="https://developer.api.autodesk.com/modelderivative/v2/viewers/7.*/style.css">
+
     <link rel="stylesheet" href="/main.css">
 
     <script src="//cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
@@ -19,6 +21,8 @@
     <script src="https://rawgit.com/michaelsogos/bootstrap-table-toolbar-buttons/master/src/bootstrap-table-toolbar-buttons.js"></script>
     <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+        <script src="https://developer.api.autodesk.com/modelderivative/v2/viewers/7.*/viewer3D.js"></script>
+
     <script src="/main.js" type="module"></script>
 
     <title>Autodesk Platform Services: ACC Issues</title>
@@ -44,6 +48,50 @@
                 <span class="spinner"></span>
             </div>
         </div>
-    </div>
+    </div>  
+     <div id="preview">
+       
+     </div>
+
+     <dialog id="createIssueModal" style="border: none;">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="createIssueModalLabel">📍 Create New Issue</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="createIssueForm">
+                        <div class="mb-3">
+                            <label for="issueTitle" class="form-label">Issue Title *</label>
+                            <input type="text" class="form-control" id="issueTitle" placeholder="Enter issue title" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="modalIssueTypes" class="form-label">Issue Type *</label>
+                            <select class="form-select" id="modalIssueTypes" required>
+                                <option value="">Select Issue Type</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="modalIssueSubTypes" class="form-label">Issue Subtype *</label>
+                            <select class="form-select" id="modalIssueSubTypes" disabled required>
+                                <option value="">Select Subtype</option>
+                            </select>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary"  id="cancelPlacement" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="continueToPlacement" disabled>Continue to Place Pin</button>
+                </div>
+            </div>
+        </div>
+</dialog>
+
+     <!-- create new issue diaglog -->
+   
+
+    
+        
 </body>
 </html>

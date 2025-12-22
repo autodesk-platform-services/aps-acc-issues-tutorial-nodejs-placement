@@ -5,7 +5,7 @@ body, html {
     font-family: ArtifaktElement;
 }
 
-#header, #sidebar, #table, #loadingoverlay {
+#header, #sidebar, #table, #loadingoverlay,#preview {
     position: absolute;
 }
 
@@ -30,8 +30,46 @@ body, html {
     width: 75%;
     right: 0;
     top: 3em;
-    bottom: 0;
-    overflow-y: scroll;
+    height: 50vh;
+    bottom: 50vh;
+    /* overflow-y: scroll;  */
+        overflow: hidden; /* Change from overflow-y: scroll to hidden */
+
+}
+
+ 
+#preview {
+    border-top: gray 1px solid;
+    width: 75%;
+    height: 50vh;
+    right: 0;
+    top: 50vh; 
+}
+
+.row-selected {
+    background-color: #cfe2ff !important;   /* light blue */
+    color: #000 !important;
+}
+
+/* Prevent text wrapping in table cells */
+.table-no-wrap td {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 200px; /* Adjust as needed */
+}
+
+/* Or if you want wider columns instead */
+.table-no-wrap th,
+.table-no-wrap td {
+    white-space: nowrap;
+    min-width: 150px; /* Set minimum column width */
+}
+
+/* Show full text on hover */
+.table-no-wrap td:hover {
+    white-space: normal;
+    word-break: break-word;
 }
 
 #loadingoverlay{
