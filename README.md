@@ -1,4 +1,4 @@
-# Forma Issues API Tutorial (Node.js)
+# Forma Placements (Pushpins) Issues API Tutorial (Node.js)
 
 ![platforms](https://img.shields.io/badge/platform-windows%20%7C%20osx%20%7C%20linux-lightgray.svg)
 [![Node.js](https://img.shields.io/badge/Node.js-LTS-blue.svg)](https://nodejs.org)
@@ -124,6 +124,11 @@ The sample uses the Issues **placements** model, **`pins:batch-get`**, **`placem
 - Create, update, and CSV import support a **subset** of issue fields (see [`wwwroot/table.js`](wwwroot/table.js) and [`wwwroot/issues.js`](wwwroot/issues.js)).
 - CSV export does not round-trip complex objects; they appear as `<Complicated Object>` in the file.
 - Concurrent CSV import runs many parallel API calls; large files may hit rate limits.
+
+## References
+
+- [Create Issues With File Pushpins (Beta)](https://aps.autodesk.com/en/docs/acc/v1/tutorials/issues/create-issue-pushpin/)
+- [Issue Pushpins API Migration Guide](https://aps.autodesk.com/en/docs/acc/v1/overview/migration-guides/pushpins-migration-guide/)
 
 ## Troubleshooting
 
