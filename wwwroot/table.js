@@ -49,15 +49,13 @@ const TABLE_TABS = {
     }
 }
 
-//////////////////////////////////////////////////////////////////////////////////////////////////////////
-//Table class wraps the specific data info
+/** Bootstrap table wrapper for per-tab ACC issue settings and issue records. */
 class Table {
     #tableId;
     #accountId;
     #projectId;
     #tabKey;
     #dataSet;
-    #maxItem;
 
     constructor(tableId, accountId = null, projectId = null, tabKey = 'ISSUES') {
         this.#tableId = tableId;
@@ -65,8 +63,7 @@ class Table {
         this.#projectId = projectId;
         this.#tabKey = tabKey;
         this.#dataSet = null;
-        this.#maxItem = 5;
-    };
+    }
 
     get tabKey() {
         return this.#tabKey;
@@ -81,8 +78,6 @@ class Table {
         this.#accountId = accountId ? accountId : this.#accountId;
         this.#projectId = accountId || projectId ? projectId : this.#projectId;
         const url = TABLE_TABS[this.#tabKey].REQUEST_URL;
-
-
 
         const data = {
             'accountId': this.#accountId,
@@ -100,53 +95,43 @@ class Table {
 
 
     drawTable = () => {
-        // the dataset can be empty or null when 
-        // 1. no records at all
-        // 2. issue module is not activated with the user
-        // 3. this user has no access to the data
-        // 4. exceptions/errors
+        // Empty/null data: no records, no module access, or fetch error.
+        if (!this.#dataSet || this.#dataSet.length === 0) {
+            $(this.#tableId).bootstrapTable('destroy');
+            $(this.#tableId).bootstrapTable({ data: [], columns: [] });
+            return;
+        }
 
+        const sampleRow = this.#dataSet[0];
+        const columns = [];
 
-        let columns = [];
-        for (var key in this.#dataSet[0]) {
+        for (const key in sampleRow) {
+            const value = sampleRow[key];
 
-            if (Array.isArray(this.#dataSet[0][key] && this.#dataSet[0][key] != null)) {
-                //value is array 
+            if (Array.isArray(value)) {
                 columns.push({
                     field: key,
                     title: key,
-                    align: "left",
-                    formatter: (value) => {
-                        return value.toString();
-                    }
-                })
-            } else if (typeof this.#dataSet[0][key] === 'object' && this.#dataSet[0][key] != null) {
-                //value is JSON object 
-
-       columns.push({
-    field: key,
-    title: key,
-    align: "left",
-    width: 500,
-    formatter: (value) => {
-        const jsonString = JSON.stringify(value, null, 2);
-        
-        return `<pre style="max-height: 80px; 
-                min-width: 500px;  
-                overflow: auto; 
-                white-space: pre-wrap;  
-                margin: 0;
-                word-break: break-word;">
-                ${jsonString}</pre>`;
-    }
-})
+                    align: 'left',
+                    formatter: (cell) => (cell != null ? cell.toString() : ''),
+                });
+            } else if (typeof value === 'object' && value !== null) {
+                columns.push({
+                    field: key,
+                    title: key,
+                    align: 'left',
+                    width: 500,
+                    formatter: (cell) => {
+                        const jsonString = JSON.stringify(cell, null, 2);
+                        return `<pre style="max-height: 80px; min-width: 500px; overflow: auto; white-space: pre-wrap; margin: 0; word-break: break-word;">${jsonString}</pre>`;
+                    },
+                });
             } else {
-                //common value
                 columns.push({
                     field: key,
                     title: key,
-                    align: "center"
-                })
+                    align: 'center',
+                });
             }
         }
         $(this.#tableId).bootstrapTable('destroy');
@@ -157,25 +142,25 @@ class Table {
                     name: "grid-export",
                     title: "Export",
                     icon: "glyphicon-export",
-                    callback: this.exportToCSV
+                    callback: () => this.exportToCSV()
                 },
                 {
                     name: "grid-import",
                     title: "Import",
                     icon: "glyphicon-import",
-                    callback: this.importFromCSV
+                    callback: () => this.importFromCSV()
                 },
                 {
                     name: "grid-create-new-pushpin-issue",
                     title: "create new pushpin issue",
                     icon: "glyphicon-plus-sign",
-                    callback: this.createNewPushpinIssue
+                    callback: () => this.createNewPushpinIssue()
                 },
                 {
                     name: "grid-upsert-issue-to-document",
                     title: "upsert issue to document",
                     icon: "glyphicon-pushpin",
-                    callback: this.upsertIssueToDocument
+                    callback: () => this.upsertIssueToDocument()
                 }
 
             ],
@@ -239,6 +224,10 @@ class Table {
 
 
     exportToCSV = () => {
+        if (!this.#dataSet || this.#dataSet.length === 0) {
+            alert('No data to export.');
+            return;
+        }
         const separatorForColumns = ',';
         const headers = Object.keys(this.#dataSet[0]).join(separatorForColumns);
         const rows = this.#dataSet.map(row =>
@@ -273,7 +262,7 @@ class Table {
     }
 
     importFromCSV = async () => {
-        if (TABLE_TABS[this.#tabKey].TAB_NAME != 'ISSUES') {
+        if (TABLE_TABS[this.#tabKey].TAB_NAME !== 'ISSUES') {
             alert('only issue is supported to be created/modified!Please activate ISSUES table first!');
             return;
         }
@@ -302,7 +291,7 @@ class Table {
                             for (let k = 0; k < cells.length; k++) {
                                 let value = cells[k].replace(/^"(.*)"$/, '$1')
                                 //only import those fields that are supported with create/modify
-                                if (import_attributes_keys.includes(keys[k]) && value != null && value != undefined) {
+                                if (import_attributes_keys.includes(keys[k]) && value != null) {
 
                                     value = value.toString();
                                     //some special fields
@@ -362,68 +351,45 @@ class Table {
     }
 
     loadDocumentAndPushpinIssue = async (row) => {
-
-        const issueId = row.id;
-        const placements = row.placements
-        if (placements && placements.length > 0) {
-            const lineageUrn = placements[0].lineageUrn
-            const guid = placements[0].viewable.guid
-
-            //get all pushpin placements with this lineageUrn
-            //and filter out those with this viewable.guid
-
-            const data = {
-                projectId: '86525928-3b17-4b25-80a6-5c18bb83e650',
-                lineageUrn: lineageUrn,
-                guid: guid
-            }
-
-            //get pin info and document info to load the document with pin. 
-            // const payload = {
-            //     issueIds: [
-            //         issueId
-            //     ],
-            //     'filter[placements.lineageUrn]': [
-            //         lineageUrn
-            //     ]
-            // }
-
-
-            //const viewableId = placements[0].viewable.viewableId
-
-
-            // const data = {
-            //     projectId: '86525928-3b17-4b25-80a6-5c18bb83e650',
-            //     payload: payload
-            // }
-
-            const url = `/api/issues/get-placements`
-            try {
-                const resp = await axios.post(url, data, {
-                    headers: {
-                        'Content-Type': 'application/json'
-                    }
-                });
-
-                window.currentRow = row;
-                window.issueInThisDocument = resp.data.issueInThisDocument;
-                window.derivativesUrn = resp.data.derivativesUrn;
-                window.documentVersionUrn = resp.data.documentVersionUrn;
-                //load the model with pin in viewer
-                // the pin will be loaded in viewer 'onGeometryLoaded' event
-                loadModel(window.viewer, window.derivativesUrn, guid);
-
-            } catch (err) {
-                console.error(err);
-            }
+        const placements = row.placements;
+        if (!placements?.length) {
+            return;
         }
-    }
 
-    createNewPushpinIssue = async () => {
-        window.isUpsert = false
-        const row = window.row
-        const newIssue = await inputBasicData(this.#projectId)
-    }
+        const { lineageUrn } = placements[0];
+        const guid = placements[0].viewable.guid;
+
+        const data = {
+            projectId: this.#projectId,
+            lineageUrn,
+            guid,
+            issueId: row.id,
+            title: row.title,
+            status: row.status,
+        };
+
+        const url = '/api/issues/get-placements';
+        try {
+            const resp = await axios.post(url, data, {
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+            });
+
+            window.currentRow = row;
+            window.issueInThisDocument = resp.data.issueInThisDocument;
+            window.derivativesUrn = resp.data.derivativesUrn;
+            window.documentVersionUrn = resp.data.documentVersionUrn;
+            loadModel(window.viewer, window.documentVersionUrn, guid);
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
+    createNewPushpinIssue = () => {
+        window.isUpsert = false;
+        inputBasicData(this.#projectId);
+    };
 
     upsertIssueToDocument = async () => {
         window.isUpsert = true

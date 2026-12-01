@@ -2,12 +2,12 @@ import { refreshTable, initTableTabs } from './table.js';
 import { initTree } from './sidebar.js';
 import { initViewer } from './viewer.js';
 
-
+/** Filled when the user starts "create issue with placement" from the Viewer flow. */
 window.pendingIssue = {
-     title: '',
-        issueSubtypeId: '',
-        status: '' 
-}
+    title: '',
+    issueSubtypeId: '',
+    status: '',
+};
 
 const login = document.getElementById('login');
 try {
@@ -25,9 +25,11 @@ try {
                 document.body.removeChild(iframe);
             };
         }
-        initTree('#tree', (accountId, projectId) => refreshTable(accountId.replace('b.',''),projectId.replace('b.','')));
+        initTree('#tree', (accountId, projectId) => {
+            refreshTable(accountId.replace('b.', ''), projectId.replace('b.', ''));
+        });
         await initTableTabs();
-        window.viewer=await initViewer(document.getElementById('preview'))
+        window.viewer = await initViewer(document.getElementById('preview'));
     } else {
         login.innerText = 'Login';
         login.onclick = () => window.location.replace('/api/auth/login');

@@ -1,27 +1,66 @@
 const { SdkManagerBuilder } = require('@aps_sdk/autodesk-sdkmanager');
-const { AuthenticationClient, Scopes, ResponseType } = require('@aps_sdk/authentication');
+const { AuthenticationClient, ResponseType } = require('@aps_sdk/authentication');
 const { DataManagementClient } = require('@aps_sdk/data-management');
 const { IssuesClient } = require('@aps_sdk/construction-issues');
 const { AdminClient } = require('@aps_sdk/construction-account-admin');
-const {post,get } = require('./fetch_common');  
+const { post, get } = require('./fetch_common');
 
-const { APS_CLIENT_ID, APS_CLIENT_SECRET, APS_CALLBACK_URL, INTERNAL_TOKEN_SCOPES } = require('../config.js');
+const {
+    APS_CLIENT_ID,
+    APS_CLIENT_SECRET,
+    APS_CALLBACK_URL,
+    INTERNAL_TOKEN_SCOPES,
+    betaEndpoints,
+} = require('../config.js');
 
 const service = module.exports = {};
 
 const sdk = SdkManagerBuilder.create().build();
-const authenticationClient = new AuthenticationClient(sdk);
-const dataManagementClient = new DataManagementClient(sdk);
-const issuesClient = new IssuesClient(sdk);
-const adminClient = new AdminClient(sdk);
+const sdkClientOptions = { sdkManager: sdk };
 
+const authenticationClient = new AuthenticationClient(sdkClientOptions);
+const dataManagementClient = new DataManagementClient(sdkClientOptions);
+const issuesClient = new IssuesClient(sdkClientOptions);
+const adminClient = new AdminClient(sdkClientOptions);
 
-service.getAuthorizationUrl = () => authenticationClient.authorize(APS_CLIENT_ID, ResponseType.Code, APS_CALLBACK_URL, INTERNAL_TOKEN_SCOPES);
+/** Accumulates paginated SDK list responses until all pages are fetched. */
+async function fetchAllPages(requestPage) {
+    const allResults = [];
+    let offset = 0;
+    let totalResults = 0;
+
+    do {
+        const resp = await requestPage(offset);
+        const page = resp.results ?? [];
+        console.log(`Fetched ${page.length} records (offset ${offset})`);
+        allResults.push(...page);
+        offset += resp.pagination.limit;
+        totalResults = resp.pagination.totalResults;
+    } while (offset < totalResults);
+
+    return allResults;
+}
+
+function bearerHeaders(token, json = false) {
+    const headers = { Authorization: `Bearer ${token}` };
+    if (json) {
+        headers['Content-Type'] = 'application/json';
+    }
+    return headers;
+}
+
+// --- Authentication ---
+
+service.getAuthorizationUrl = () =>
+    authenticationClient.authorize(APS_CLIENT_ID, ResponseType.Code, APS_CALLBACK_URL, INTERNAL_TOKEN_SCOPES);
 
 service.authCallbackMiddleware = async (req, res, next) => {
-    const internalCredentials = await authenticationClient.getThreeLeggedToken(APS_CLIENT_ID, req.query.code, APS_CALLBACK_URL, {
-        clientSecret: APS_CLIENT_SECRET
-    });
+    const internalCredentials = await authenticationClient.getThreeLeggedToken(
+        APS_CLIENT_ID,
+        req.query.code,
+        APS_CALLBACK_URL,
+        { clientSecret: APS_CLIENT_SECRET }
+    );
 
     req.session.internal_token = internalCredentials.access_token;
     req.session.refresh_token = internalCredentials.refresh_token;
@@ -39,13 +78,14 @@ service.authRefreshMiddleware = async (req, res, next) => {
     if (expires_at < Date.now()) {
         const internalCredentials = await authenticationClient.refreshToken(refresh_token, APS_CLIENT_ID, {
             clientSecret: APS_CLIENT_SECRET,
-            scopes: INTERNAL_TOKEN_SCOPES
+            scopes: INTERNAL_TOKEN_SCOPES,
         });
 
         req.session.internal_token = internalCredentials.access_token;
         req.session.refresh_token = internalCredentials.refresh_token;
         req.session.expires_at = Date.now() + internalCredentials.expires_in * 1000;
     }
+
     req.internalOAuthToken = {
         access_token: req.session.internal_token,
         expires_in: Math.round((req.session.expires_at - Date.now()) / 1000),
@@ -53,12 +93,10 @@ service.authRefreshMiddleware = async (req, res, next) => {
     next();
 };
 
-service.getUserProfile = async (accessToken) => {
-    const resp = await authenticationClient.getUserInfo(accessToken);
-    return resp;
-};
+service.getUserProfile = (accessToken) => authenticationClient.getUserInfo(accessToken);
 
-// Data Management APIs
+// --- Data Management ---
+
 service.getHubs = async (accessToken) => {
     const resp = await dataManagementClient.getHubs({ accessToken });
     return resp.data;
@@ -69,216 +107,120 @@ service.getProjects = async (hubId, accessToken) => {
     return resp.data;
 };
 
+// --- Issues ---
 
-// ACC Issues APIs 
+service.getIssues = (projectId, token) =>
+    fetchAllPages((offset) => issuesClient.getIssues(projectId, { accessToken: token, offset }));
 
-//export issues list of the project
-service.getIssues = async (projectId, token) => {
-    let allIssues = [];
-    let offset = 0;
-    let totalResults = 0;
-    do {
-        const resp = await  issuesClient.getIssues(projectId, { accessToken: token, offset: offset});
-        console.log(`Fetched ${resp.results.length} issues from offset ${offset}`);
-        allIssues = allIssues.concat(resp.results);
-        offset += resp.pagination.limit;
-        totalResults = resp.pagination.totalResults;
-    } while (offset < totalResults)
-    return allIssues;
+service.getIssuesByDocument = (projectId, token, filterLinkedDocumentUrn) => {
+    const linkedDocumentUrns = filterLinkedDocumentUrn == null
+        ? undefined
+        : Array.isArray(filterLinkedDocumentUrn)
+            ? filterLinkedDocumentUrn
+            : [filterLinkedDocumentUrn];
+
+    return fetchAllPages((offset) =>
+        issuesClient.getIssues(projectId, {
+            accessToken: token,
+            offset,
+            filterLinkedDocumentUrn: linkedDocumentUrns,
+        })
+    );
 };
 
-// ACC Issues APIs 
-
-//export issues list of the project
-service.getIssuesByDocument = async (projectId, token,filterLinkedDocumentUrn) => {
-    let allIssues = [];
-    let offset = 0;
-    let totalResults = 0;
-    do {
-        const resp = await  issuesClient.getIssues(projectId, { accessToken: token, offset: offset,filterLinkedDocumentUrn:filterLinkedDocumentUrn });
-        console.log(`Fetched ${resp.results.length} issues from offset ${offset}`);
-        allIssues = allIssues.concat(resp.results);
-        offset += resp.pagination.limit;
-        totalResults = resp.pagination.totalResults;
-    } while (offset < totalResults)
-    return allIssues;
-};
-
-//import issues (create new issue or modify existing issue)
 service.createOrModifyIssues = async (projectId, token, data) => {
-
-    let results = {
-        created: [],
-        modified: [],
-        failed: []
-    }
+    const results = { created: [], modified: [], failed: [] };
 
     await Promise.all(
         data.map(async (oneIssueData) => {
             try {
-                //remove unsupported fields and build the payload 
                 const { id, csvRowNum, ...payload } = oneIssueData;
-                if (id == '' || id == undefined || id == null) {
-                    //create new issue
-                    const resp = await issuesClient.createIssue(projectId, payload, { accessToken: token });
-                    results.created.push({ id: resp.id, csvRowNum: oneIssueData.csvRowNum });
-                    console.log(`created issue with id ${resp.id} from csv row ${oneIssueData.csvRowNum}`);
-                } else {
-                    //modify an issue
-                    const resp = await issuesClient.patchIssueDetails(projectId, id, payload, { accessToken: token });
-                    results.modified.push({ id: resp.id, csvRowNum: oneIssueData.csvRowNum });
-                    console.log(`modified issue with id ${resp.id} from csv row ${oneIssueData.csvRowNum}`);
-                }
+                const isNewIssue = id === '' || id === undefined || id === null;
 
+                if (isNewIssue) {
+                    const resp = await issuesClient.createIssue(projectId, payload, { accessToken: token });
+                    results.created.push({ id: resp.id, csvRowNum });
+                    console.log(`Created issue ${resp.id} (CSV row ${csvRowNum})`);
+                } else {
+                    const resp = await issuesClient.patchIssueDetails(projectId, id, payload, { accessToken: token });
+                    results.modified.push({ id: resp.id, csvRowNum });
+                    console.log(`Modified issue ${resp.id} (CSV row ${csvRowNum})`);
+                }
             } catch (e) {
                 results.failed.push({ csvRowNum: oneIssueData.csvRowNum, reason: e.toString() });
-                console.log(`failed to import issue from csv row ${oneIssueData.csvRowNum} due to ${e.toString()}`);
+                console.log(`Import failed for CSV row ${oneIssueData.csvRowNum}: ${e}`);
             }
-        }));
+        })
+    );
 
     return results;
 };
 
+// --- Admin (project users) ---
 
-// ACC Admin APIs
+service.getProjectUsers = (projectId, token) =>
+    fetchAllPages((offset) => adminClient.getProjectUsers(projectId, { accessToken: token, offset }));
 
-//get project users list
-service.getProjectUsers = async (projectId, token) => {
-    let allUsers = [];
-    let offset = 0;
-    let totalResults = 0;
-    do {
-        const resp = await adminClient.getProjectUsers(projectId, { accessToken: token, offset: offset });
-        console.log(`Fetched ${resp.results.length} users from offset ${offset}`);
-        allUsers = allUsers.concat(resp.results);
-        offset += resp.pagination.limit;
-        totalResults = resp.pagination.totalResults;
-    } while (offset < totalResults)
-    return allUsers;
-};
+// --- Issue settings ---
 
-// Issue Settings
-
-//get issue sub types setting
 service.getIssueSubtypes = async (projectId, token) => {
-    let allSubtypes = [];
-    let offset = 0;
-    let totalResults = 0;
-    do {
-
-        const resp = await issuesClient.getIssuesTypes(projectId, { accessToken: token, include: 'subtypes', offset: offset });
-        console.log(`Fetched ${resp.results.length} types from offset ${offset}`);
-        let eachPage = resp.results.flatMap(item => item.subtypes);
-        console.log(`Fetched ${eachPage.length} sub types`);
-        allSubtypes = allSubtypes.concat(eachPage);
-        offset += resp.pagination.limit;
-        totalResults = resp.pagination.totalResults;
-    } while (offset < totalResults)
-    return allSubtypes;
+    const types = await fetchAllPages((offset) =>
+        issuesClient.getIssuesTypes(projectId, { accessToken: token, include: 'subtypes', offset })
+    );
+    return types.flatMap((item) => item.subtypes ?? []);
 };
 
-//get issue sub types setting
-service.getIssueTypes = async (projectId, token) => {
-    let allTypes = [];
-    let offset = 0;
-    let totalResults = 0;
-    do {
+service.getIssueTypes = (projectId, token) =>
+    fetchAllPages((offset) =>
+        issuesClient.getIssuesTypes(projectId, { accessToken: token, include: 'subtypes', offset })
+    );
 
-        const resp = await issuesClient.getIssuesTypes(projectId, { accessToken: token, include: 'subtypes', offset: offset });
-        console.log(`Fetched ${resp.results.length} types from offset ${offset}`);
-        let eachPage = resp.results
-        allTypes = allTypes.concat(eachPage);
-        offset += resp.pagination.limit;
-        totalResults = resp.pagination.totalResults;
-    } while (offset < totalResults)
-    return allTypes;
-};
-
-//get issue root causes setting
 service.getIssueRootcauses = async (projectId, token) => {
-    let allRootcauses = [];
-    let offset = 0;
-    let totalResults = 0;
-    do {
-        const resp = await issuesClient.getRootCauseCategories(projectId, { accessToken: token, include: 'rootcauses', offset: offset });
-        console.log(`Fetched ${resp.results.length} root cause categories from offset ${offset}`);
-        let eachPage = resp.results.flatMap(item => item.rootCauses);
-        console.log(`Fetched ${eachPage.length} root causes`);
-        allRootcauses = allRootcauses.concat(eachPage);
-        offset += resp.pagination.limit;
-        totalResults = resp.pagination.totalResults;
-    } while (offset < totalResults)
-    return allRootcauses;
+    const categories = await fetchAllPages((offset) =>
+        issuesClient.getRootCauseCategories(projectId, { accessToken: token, include: 'rootcauses', offset })
+    );
+    return categories.flatMap((item) => item.rootCauses ?? []);
 };
 
-//get custom attributes definitions
-service.getIssueCustomAttributesDefs = async (projectId, token) => {
-    let allCustomAttributesDefs = [];
-    let offset = 0;
-    let totalResults = 0;
-    do {
-        const resp = await issuesClient.getAttributeDefinitions(projectId, { accessToken: token, offset: offset });
-        console.log(`Fetched ${resp.results.length} custom attributes definitions from offset ${offset}`);
-        allCustomAttributesDefs = allCustomAttributesDefs.concat(resp.results);
-        offset += resp.pagination.limit;
-        totalResults = resp.pagination.totalResults;
-    } while (offset < totalResults)
-    return allCustomAttributesDefs;
+service.getIssueCustomAttributesDefs = (projectId, token) =>
+    fetchAllPages((offset) => issuesClient.getAttributeDefinitions(projectId, { accessToken: token, offset }));
+
+service.getIssueUserProfile = (projectId, token) =>
+    issuesClient.getUserProfile(projectId, { accessToken: token });
+
+// --- Placements / pins (beta REST) ---
+
+service.getPlacementIssuePins = async (projectId, token, payload) => {
+    const endpoint = betaEndpoints.pinsBatchGet(projectId);
+    const response = await post(endpoint, bearerHeaders(token, true), JSON.stringify(payload));
+    console.log(
+        `pins:batch-get project=${projectId} issueIds=${payload.issueIds?.length ?? 0} results=${response.results?.length ?? 0}`
+    );
+    return response;
 };
 
-//get issue permissions of the user
-service.getIssueUserProfile = async (projectId, token) => {
-    issuesClient
-    const resp = await issuesClient.getUserProfile(projectId, { accessToken: token });
-    return resp
+service.getDocumentUrn = async (projectId, versionId, accessToken) => {
+    const endpoint = betaEndpoints.dataManagementVersion(projectId, versionId);
+    const response = await get(endpoint, bearerHeaders(accessToken));
+    return response.data;
 };
 
-//get pin data of placement issue
-service.getPlacementIssuePins = async (projectId,token,payload) => {
-  
-    const config = require('../config');  
-
-    const endpoint = `https://developer.api.autodesk.com/construction/issues/v1/projects/${projectId}/pins:batch-get`;
-    const headers = {
-        'Authorization': 'Bearer ' + token,
-        'Content-Type':'application/json'   
-    } 
-    const response = await post(endpoint, headers, JSON.stringify(payload)); 
-    return response   
+/**
+ * Viewer Document.load id: url-safe base64 of the full version URN (APS simple-viewer urnify).
+ * Kept server-side for symmetry with client encoding when needed for API responses.
+ */
+service.buildDerivativesUrn = (documentVersionUrn) => {
+    if (!documentVersionUrn || !documentVersionUrn.startsWith('urn:')) {
+        throw new Error('documentVersionUrn must be a version URN string');
+    }
+    return Buffer.from(documentVersionUrn, 'utf8')
+        .toString('base64')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=/g, '');
 };
 
-service.getDocumentUrn = async (projectId,versionId,accessToken) => {
-//const resp = await dataManagementClient.getVersion(projectId,encodeURIComponent(versionId),{accessToken})
-    const endpoint = `https://developer.api.autodesk.com/data/v1/projects/${projectId}/versions/${encodeURIComponent(versionId)}`;
-    const headers = {
-        'Authorization': 'Bearer ' + accessToken 
-    } 
-    const response = await get(endpoint, headers); 
-    return response.data
-
-};
-
-//create issue with pin >> placement issue
-service.createPlacementIssueWithPin = async (projectId, issueId, payload, token) => {
-
-};
-
-//create issue with pin >> placement issue
 service.upsertPinToIssue = async (projectId, issueId, payload, token) => {
-
-    const endpoint = `https://developer.api.autodesk.com/construction/issues/v1/projects/${projectId}/issues/${issueId}/placements:upsert`;
-    const headers = {
-        'Authorization': 'Bearer ' + token,
-        'Content-Type':'application/json'   
-    } 
-    const response = await post(endpoint, headers, JSON.stringify(payload)); 
-    return response   
-
+    const endpoint = betaEndpoints.placementsUpsert(projectId, issueId);
+    return post(endpoint, bearerHeaders(token, true), JSON.stringify(payload));
 };
-
-
-
-
-
-
-

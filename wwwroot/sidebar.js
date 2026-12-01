@@ -1,3 +1,4 @@
+/** Fetches JSON from a same-origin API route. */
 async function getJSON(url) {
     const resp = await fetch(url);
     if (!resp.ok) {

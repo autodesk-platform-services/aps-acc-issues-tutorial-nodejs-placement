@@ -1,6 +1,6 @@
-import { refreshTable, initTableTabs } from './table.js';
+import { refreshTable } from './table.js';
 
- // Continue to placement button - starts position capture
+// Continue to placement — capture pin position in the Viewer after basic issue fields are set.
 $('#continueToPlacement').click(async function () {
     const title = $('#issueTitle').val().trim();
     const issueSubtypeId = $('#modalIssueSubTypes').val();
@@ -37,9 +37,7 @@ $('#continueToPlacement').click(async function () {
             alert(`Please select the issue in the table to upsert with the placement.`);
             window.placementsToUpsert = placements;
 
-             //await upsertIssue(placements);
         }
-        //await reloadPinsForCurrentDocument();
 
         window.pendingIssue = null;
     } catch (error) {
@@ -49,40 +47,31 @@ $('#continueToPlacement').click(async function () {
 });
 
 async function createIssue(newIssuePayload) {
-    const projectId = window.projectId; 
-
-    const data = { 
+    const data = {
         projectId: window.projectId,
-        data: [newIssuePayload]
-    }  
+        data: [newIssuePayload],
+    };
 
-     const resp = await axios.post(`/api/issues/issues`, data, {
-            headers: {
-                'Content-Type': 'application/json'
-            }
-        });
+    const resp = await axios.post('/api/issues/issues', data, {
+        headers: { 'Content-Type': 'application/json' },
+    });
 
-     console.log('new issue (from Viewer) is created successfully:', resp.data);
-
-     refreshTable(window.projectId.replace('b.',''),window.projectId.replace('b.',''));
+    console.log('Issue created from Viewer:', resp.data);
+    refreshTable(window.projectId.replace('b.', ''), window.projectId.replace('b.', ''));
 }
 
-export async function upsertIssue(issueId,placements) {
-    const projectId = window.projectId; 
- 
-    const data = { 
+export async function upsertIssue(issueId, placements) {
+    const data = {
         projectId: window.projectId,
-        issueId: issueId,
-        data: { placements }
-    }  
+        issueId,
+        data: { placements },
+    };
 
-     const resp = await axios.post(`/api/issues/upsert`, data, {
-            headers: {
-                'Content-Type': 'application/json'
-            }
-        });
+    const resp = await axios.post('/api/issues/upsert', data, {
+        headers: { 'Content-Type': 'application/json' },
+    });
 
-     console.log('the issue (from Viewer) is upserted successfully:', resp.data);
+    console.log('Issue upserted from Viewer:', resp.data);
 }
 
  
@@ -232,8 +221,8 @@ export async function populateIssueTypes(projectId) {
     $('#modalIssueTypes').append($('<option>').val('').text('Select Issue Type'));
 
     const issueTypes = await axios.get(`/api/issues/types?projectId=${projectId}`);
-    if (!issueTypes) {
-        throw new Error(`Failed to load issue data: ${res.status}`);
+    if (issueTypes.status !== 200) {
+        throw new Error(`Failed to load issue types: ${issueTypes.status}`);
     }
     issueTypes.data.forEach(type => {
         $('#modalIssueTypes').append($('<option>').val(type.id).text(type.title));
@@ -394,16 +383,8 @@ export function buildPlacements(newIssue) {
 
 
 /**
- * Given a model, calculates the transformation needed to map coordinates
- * between Scribble (Markups Backend) coordinates and LMV coordinates.
- *
- * @param model An instance of a `Autodesk.Viewing.Model`
- */
-/**
- * Given a model, calculates the transformation needed to map coordinates
- * between Scribble (Markups Backend) coordinates and LMV coordinates.
- *
- * @param model An instance of a `Autodesk.Viewing.Model`
+ * Maps coordinates between Scribble (markups backend) unit space and LMV model space.
+ * @param {Autodesk.Viewing.Model} model
  */
 export const calculateLmvToUnitTransformation = (model) => {
     if (!model.getBoundingBox || !model.isPageCoordinates) {
@@ -450,7 +431,6 @@ export const makeViewTransformation = (
     const yTranslateFactor = (ly2 * sy1 - ly1 * sy2) / (sy1 - sy2);
     const yScalingFactor = (ly2 - ly1) / (sy2 - sy1);
 
-    // USE THE REFERENCE IMPLEMENTATION - this is critical!
     const scale = new THREE.Vector3(xScalingFactor, yScalingFactor, 1);
     const offset = new THREE.Vector3(xTranslateFactor, yTranslateFactor, 0);
 

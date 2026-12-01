@@ -1,13 +1,10 @@
-
-
- import { loadIssuePin } from './issues.js';
-
+import { loadIssuePin } from './issues.js';
 
 let viewer = null;
 
 export function getViewer() {
     return viewer;
-} 
+}
 
 async function getAccessToken(callback) {
     try {
@@ -24,42 +21,61 @@ async function getAccessToken(callback) {
 }
 
 export function initViewer(container) {
-    return new Promise(function (resolve, reject) {
-        Autodesk.Viewing.Initializer({ env: 'AutodeskProduction2',  
-                                       api: 'streamingV2',
-                                       getAccessToken }, function () {
-            const config = {
-                extensions: ['Autodesk.DocumentBrowser']
-            };
-            viewer = new Autodesk.Viewing.GuiViewer3D(container, config);
-            viewer.start();
-            viewer.setTheme('light-theme');
-            resolve(viewer);
-        });
+    return new Promise((resolve) => {
+        // Route model/derivative requests to the correct regional endpoint (EMEA, AUS, GBR, etc.)
+        if (Autodesk.Viewing.FeatureFlags?.set) {
+            Autodesk.Viewing.FeatureFlags.set('DS_ENDPOINTS', true);
+        }
+        Autodesk.Viewing.Initializer(
+            { env: 'AutodeskProduction2', api: 'streamingV2', getAccessToken },
+            () => {
+                viewer = new Autodesk.Viewing.GuiViewer3D(container, {
+                    extensions: ['Autodesk.DocumentBrowser'],
+                });
+                viewer.start();
+                viewer.setTheme('light-theme');
+                resolve(viewer);
+            }
+        );
     });
 }
 
-async function onGeometryLoaded(evt) {
-    await loadIssuePin(viewer);
+function encodeDocumentIdForViewer(urnOrVersionUrn) {
+    if (!urnOrVersionUrn) {
+        throw new Error('Missing document URN');
+    }
+    if (urnOrVersionUrn.startsWith('urn:adsk.') || urnOrVersionUrn.startsWith('urn:')) {
+        if (typeof Autodesk.Viewing.toUrlSafeBase64 === 'function') {
+            return Autodesk.Viewing.toUrlSafeBase64(urnOrVersionUrn);
+        }
+        return btoa(urnOrVersionUrn)
+            .replace(/\+/g, '-')
+            .replace(/\//g, '_')
+            .replace(/=/g, '');
+    }
+    return urnOrVersionUrn;
 }
 
-export function loadModel(viewer, urn,viewableId) {
-    return new Promise(function (resolve, reject) {
+export function loadModel(viewerInstance, urnOrVersionUrn, viewableId) {
+    return new Promise((resolve, reject) => {
+        const encodedUrn = encodeDocumentIdForViewer(urnOrVersionUrn);
+        const documentId = 'urn:' + encodedUrn;
+
         function onDocumentLoadSuccess(doc) {
-            viewer.loadDocumentNode(doc, 
-                                    viewableId?doc.getRoot().findByGuid(viewableId) :
-                                    doc.getRoot().getDefaultGeometry()).then(()=>{
-                                         onGeometryLoaded({ type: 'manual-trigger' });
- 
-                                    })
-            resolve(viewer.loadDocumentNode(doc, viewableId?doc.getRoot().findByGuid(viewableId) :doc.getRoot().getDefaultGeometry()));
+            const viewable = viewableId
+                ? doc.getRoot().findByGuid(viewableId)
+                : doc.getRoot().getDefaultGeometry();
+            viewerInstance
+                .loadDocumentNode(doc, viewable)
+                .then(() => loadIssuePin(viewerInstance).then(() => resolve(viewerInstance)))
+                .catch(reject);
         }
+
         function onDocumentLoadFailure(code, message, errors) {
+            console.error('Document.load failed', { documentId, code, message, errors });
             reject({ code, message, errors });
         }
-        //viewer.setLightPreset(0);
-        Autodesk.Viewing.Document.load('urn:' + urn, onDocumentLoadSuccess, onDocumentLoadFailure);
+
+        Autodesk.Viewing.Document.load(documentId, onDocumentLoadSuccess, onDocumentLoadFailure);
     });
 }
-
-

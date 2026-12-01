@@ -1,74 +1,36 @@
 const fetch = require('node-fetch');
 
+/**
+ * Thin fetch wrappers for APS REST calls where the Node SDK does not expose an endpoint yet.
+ * Non-2xx responses throw with status, status text, and body for easier debugging.
+ */
 
-async function get(endpoint, headers) {
-    const options = { headers };
-    const response = await fetch(endpoint, options);
-    if (response.status == 200) {
-        const json = await response.json();
-        return json
-    } else {
-        const message = await response.text(); 
-        throw new Error(response.status+ ' ' + response.statusText + ' ' + message);
-    }
+async function parseErrorResponse(response) {
+    const message = await response.text();
+    throw new Error(`${response.status} ${response.statusText} ${message}`);
 }
 
-async function getBinary(endpoint, headers) {
-    const options = { headers };
-    const response = await fetch(endpoint, options);
-    if (response.status == 200) { 
-        return response.body
-    } else {
-        const message = await response.text(); 
-        throw new Error(response.status+ ' ' + response.statusText + ' ' + message);
+async function get(endpoint, headers) {
+    const response = await fetch(endpoint, { headers });
+    if (response.status === 200) {
+        return response.json();
     }
+    await parseErrorResponse(response);
 }
 
 async function post(endpoint, headers, body) {
-    const options = { method: 'POST', headers: headers || {}, body: body||null };
-    const response = await fetch(endpoint, options);
-    if (response.status == 200 || response.status == 201 ) {
-        const json = await response.json();
-        return json;
-    } else if (response.status == 204 ||response.status == 202 ){  //for some endpoints that delete entities
-        return true
+    const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: headers || {},
+        body: body ?? null,
+    });
+    if (response.status === 200 || response.status === 201) {
+        return response.json();
     }
-    else {
-        const message = await response.text();
-        throw new Error(response.status+ ' ' + response.statusText + ' ' + message);
+    if (response.status === 202 || response.status === 204) {
+        return true;
     }
+    await parseErrorResponse(response);
 }
 
-async function put(endpoint, headers, body) {
-    const options = { method: 'PUT', headers: headers || {}, body: body };
-    const response = await fetch(endpoint, options);
-    if (response.status == 200) {
-        const json = await response.json();
-        return json;
-    } else {
-        const message = await response.text();
-        throw new Error(response.status+ ' ' + response.statusText + ' ' + message);
-    }
-}
-
-async function patch(endpoint, headers, body) {
-    const options = { method: 'PATCH', headers: headers || {}, body: body };
-    const response = await fetch(endpoint, options);
-    if (response.status == 200) {
-        const json = await response.json();
-        return json;
-    } else {
-        const message = await response.text();
-        throw new Error(response.status+ ' ' + response.statusText + ' ' + message);
-    }
-}
-
- 
-
-module.exports = {
-    get,
-    post,
-    put,
-    patch,
-    getBinary 
-};
+module.exports = { get, post };

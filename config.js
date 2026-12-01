@@ -1,19 +1,40 @@
 const { Scopes } = require('@aps_sdk/authentication');
 require('dotenv').config();
 
-let { APS_CLIENT_ID, APS_CLIENT_SECRET, APS_CALLBACK_URL, SERVER_SESSION_SECRET, PORT } = process.env;
+const {
+    APS_CLIENT_ID,
+    APS_CLIENT_SECRET,
+    APS_CALLBACK_URL,
+    SERVER_SESSION_SECRET,
+    PORT: ENV_PORT,
+} = process.env;
+
 if (!APS_CLIENT_ID || !APS_CLIENT_SECRET || !APS_CALLBACK_URL || !SERVER_SESSION_SECRET) {
-    console.warn('Missing some of the environment variables.');
+    console.warn('Missing required environment variables. See README for .env setup.');
     process.exit(1);
 }
-const INTERNAL_TOKEN_SCOPES = [Scopes.DataRead, Scopes.DataWrite,Scopes.AccountRead,Scopes.ViewablesRead];
-PORT = PORT || 8080;
+
+/** Scopes for the 3-legged token used by this sample (read/write data, accounts, viewables). */
+const INTERNAL_TOKEN_SCOPES = [
+    Scopes.DataRead,
+    Scopes.DataWrite,
+    Scopes.AccountRead,
+    Scopes.ViewablesRead,
+];
+
+const PORT = ENV_PORT || 8080;
 
 const APS_BASE_URL = 'https://developer.api.autodesk.com';
-const betaEndpoints = { 
-     pins_batch_get:`${APS_BASE_URL}/construction/issues/v1/projects/{0}/pins:batch-get`,
-     placements_upsert:`${APS_BASE_URL}/construction/issues/v1/projects/{0}/issues/{1}/placements:upsert`
-} 
+
+/** Beta Construction Issues endpoints not yet covered by the Issues SDK helpers. */
+const betaEndpoints = {
+    pinsBatchGet: (projectId) =>
+        `${APS_BASE_URL}/construction/issues/v1/projects/${projectId}/pins:batch-get`,
+    placementsUpsert: (projectId, issueId) =>
+        `${APS_BASE_URL}/construction/issues/v1/projects/${projectId}/issues/${issueId}/placements:upsert`,
+    dataManagementVersion: (projectId, versionId) =>
+        `${APS_BASE_URL}/data/v1/projects/${projectId}/versions/${encodeURIComponent(versionId)}`,
+};
 
 module.exports = {
     APS_CLIENT_ID,
@@ -22,5 +43,6 @@ module.exports = {
     SERVER_SESSION_SECRET,
     INTERNAL_TOKEN_SCOPES,
     PORT,
-    betaEndpoints
+    APS_BASE_URL,
+    betaEndpoints,
 };
